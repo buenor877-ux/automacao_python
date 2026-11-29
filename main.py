@@ -25,7 +25,7 @@ def main():
             print(f"- {resultado}")
     else:
         # Abre a interface no navegador
-        subprocess.run([sys.executable, "-m", "streamlit", "run", os.path.join(PASTA, "app.py")])
+        subprocess.run([sys.executable, "-m", "streamlit", "run", os.path.join(PASTA, "app.py")], check=False)
 
 
 if __name__ == "__main__":

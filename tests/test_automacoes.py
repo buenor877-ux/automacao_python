@@ -1,5 +1,6 @@
 import io
 import os
+from typing import ClassVar
 
 import pandas as pd
 import pytest
@@ -8,9 +9,16 @@ import automacoes
 import banco
 
 
-@pytest.mark.parametrize("texto, esperado", [
-    ("10,50", 10.5), ("10.50", 10.5), ("1.234,56", 1234.56), ("R$ 7,90", 7.9), (3, 3.0),
-])
+@pytest.mark.parametrize(
+    "texto, esperado",
+    [
+        ("10,50", 10.5),
+        ("10.50", 10.5),
+        ("1.234,56", 1234.56),
+        ("R$ 7,90", 7.9),
+        (3, 3.0),
+    ],
+)
 def test_converter_numero(texto, esperado):
     assert automacoes.converter_numero(texto) == esperado
 
@@ -56,9 +64,11 @@ def test_importar_planilha_csv():
     estoque = automacoes.tabela_estoque().set_index("nome")
     assert estoque.loc["Caneta azul", "categoria"] == "Papelaria"
     assert estoque.loc["Caneta azul", "fornecedor"] == "Distribuidora X"
-    assert estoque.loc["Teclado", "quantidade"] == 7       # 2 + entrada de 5
+    assert estoque.loc["Teclado", "quantidade"] == 7  # 2 + entrada de 5
     assert estoque.loc["Teclado", "preco"] == 120.0
-    assert estoque.loc["Teclado", "estoque_minimo"] == 3   # vazio na planilha mantém o atual
+    assert (
+        estoque.loc["Teclado", "estoque_minimo"] == 3
+    )  # vazio na planilha mantém o atual
 
 
 def test_planilha_sem_coluna_obrigatoria():
@@ -67,7 +77,9 @@ def test_planilha_sem_coluna_obrigatoria():
 
 
 def test_modelo_de_importacao_pode_ser_importado():
-    df = automacoes.ler_planilha(io.BytesIO(automacoes.modelo_importacao()), "modelo.xlsx")
+    df = automacoes.ler_planilha(
+        io.BytesIO(automacoes.modelo_importacao()), "modelo.xlsx"
+    )
 
     resumo = automacoes.importar_planilha(df)
 
@@ -75,7 +87,9 @@ def test_modelo_de_importacao_pode_ser_importado():
 
 
 def test_gerar_planilha_tem_quatro_abas():
-    fornecedor = banco.adicionar("fornecedores", nome="Distribuidora", telefone="1199999-0000")
+    fornecedor = banco.adicionar(
+        "fornecedores", nome="Distribuidora", telefone="1199999-0000"
+    )
     banco.cadastrar_produto("Caneta", 2.0, 100, 20)
     banco.cadastrar_produto("Mouse", 50.0, 3, 5, fornecedor_id=fornecedor)
 
@@ -97,6 +111,7 @@ def test_backup_mantem_apenas_os_mais_recentes(monkeypatch):
             class Agora:
                 def __format__(self, _):
                     return next(horarios)
+
             return Agora()
 
     monkeypatch.setattr(automacoes, "datetime", DataFalsa)
@@ -105,13 +120,16 @@ def test_backup_mantem_apenas_os_mais_recentes(monkeypatch):
         automacoes.fazer_backup(manter=3)
 
     assert automacoes.listar_backups() == [
-        "empresa_2026-01-01_10-00-04.db", "empresa_2026-01-01_10-00-03.db", "empresa_2026-01-01_10-00-02.db",
+        "empresa_2026-01-01_10-00-04.db",
+        "empresa_2026-01-01_10-00-03.db",
+        "empresa_2026-01-01_10-00-02.db",
     ]
 
 
 class SMTPFalso:
     """Substitui o servidor de e-mail: guarda a mensagem em vez de enviar."""
-    enviados = []
+
+    enviados: ClassVar[list] = []
 
     def __init__(self, servidor, porta, timeout=None):
         self.servidor = servidor
@@ -133,8 +151,12 @@ class SMTPFalso:
 
 
 CONFIG_EMAIL = {
-    "ativo": True, "servidor": "smtp.teste.com", "porta": 465,
-    "usuario": "loja@teste.com", "senha": "senha-de-app", "destinatarios": "a@teste.com; b@teste.com",
+    "ativo": True,
+    "servidor": "smtp.teste.com",
+    "porta": 465,
+    "usuario": "loja@teste.com",
+    "senha": "senha-de-app",
+    "destinatarios": "a@teste.com; b@teste.com",
 }
 
 
@@ -150,7 +172,8 @@ def test_enviar_relatorio_email(monkeypatch):
     assert mensagem["Subject"].startswith("Relatório de estoque")
     assert mensagem["To"] == "a@teste.com, b@teste.com"
     anexos = [parte.get_filename() for parte in mensagem.iter_attachments()]
-    assert len(anexos) == 1 and anexos[0].endswith(".xlsx")
+    assert len(anexos) == 1
+    assert anexos[0].endswith(".xlsx")
     assert "Mouse" in mensagem.get_body(("html",)).get_content()
 
 
@@ -167,6 +190,7 @@ def test_rotina_diaria_envia_email_quando_ativado(monkeypatch):
     resultados = automacoes.rotina_diaria()
 
     assert len(resultados) == 3
-    assert os.path.isfile(resultados[0]) and os.path.isfile(resultados[1])
+    assert os.path.isfile(resultados[0])
+    assert os.path.isfile(resultados[1])
     assert resultados[2].startswith("E-mail enviado")
     assert len(SMTPFalso.enviados) == 1

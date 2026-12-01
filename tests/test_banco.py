@@ -111,3 +111,12 @@ def test_banco_da_primeira_versao_e_atualizado_sem_perder_dados(tmp_path, monkey
     produto = buscar(1)
     assert (produto["nome"], produto["quantidade"], produto["estoque_minimo"]) == ("teclado gamer", 3, 0)
     assert produto["categoria_id"] is None
+
+    
+
+def test_criar_exemplos_preenche_banco_vazio():
+    banco.criar_exemplos()
+    produtos = banco.consultar("SELECT * FROM produtos")
+    assert len(produtos) == 7
+    assert len(banco.listar("categorias")) == 3
+    assert len(banco.listar("fornecedores")) == 3

@@ -1,3 +1,6 @@
+import os
+import tempfile
+import uuid
 from datetime import datetime, timedelta
 
 import streamlit as st
@@ -7,8 +10,22 @@ import banco
 from automacoes import formatar_moeda
 
 st.set_page_config(page_title="Controle de Estoque", page_icon="📦", layout="wide")
+
+# Na demo online (MODO_DEMO=1), cada visitante ganha um banco só dele,
+# que some quando ele fecha a página. No computador, usa o empresa.db de sempre.
+if os.getenv("MODO_DEMO") == "1":
+    if "banco" not in st.session_state:
+        nome = f"estoque_{uuid.uuid4().hex}.db"
+        st.session_state.banco = os.path.join(tempfile.gettempdir(), nome)
+    banco.BANCO = st.session_state.banco
+
+
 banco.inicializar_banco()
 auto.configurar_log()
+# Só na primeira vez que o visitante abre a demo
+if os.getenv("MODO_DEMO") == "1" and "exemplos" not in st.session_state:
+    banco.criar_exemplos()
+    st.session_state.exemplos = True
 
 
 def avisar(mensagem, icone="✅"):
@@ -112,6 +129,66 @@ def painel():
             )
 
 
+def _cadastrar_produto(
+    nome, preco, quantidade, minimo, categoria, fornecedor, categorias, fornecedores
+):
+    nome = nome.strip()
+    if not nome:
+        st.error("Digite o nome do produto.")
+        return
+    if banco.produto_existe(nome):
+        st.error(f'Já existe um produto chamado "{nome}".')
+        return
+
+    banco.cadastrar_produto(
+        nome,
+        preco,
+        quantidade,
+        minimo,
+        categoria_id=categorias.get(categoria),
+        fornecedor_id=fornecedores.get(fornecedor),
+    )
+    avisar(f"{nome} cadastrado.")
+    st.rerun()
+
+
+def _filtrar_produtos(estoque, busca, filtro_categoria):
+    if busca:
+        estoque = estoque[estoque["nome"].str.contains(busca, case=False, regex=False)]
+    if filtro_categoria:
+        estoque = estoque[estoque["categoria"].isin(filtro_categoria)]
+    return estoque
+
+
+def _salvar_produtos_alterados(alterados, categorias, fornecedores):
+    erros = []
+    for produto in alterados.itertuples():
+        nome = str(produto.nome).strip()
+        if not nome or banco.produto_existe(nome, ignorar_id=produto.id):
+            erros.append(f"ID {produto.id}: nome vazio ou já usado por outro produto")
+            continue
+        banco.editar_produto(
+            produto.id,
+            nome=nome,
+            preco=float(produto.preco),
+            estoque_minimo=int(produto.estoque_minimo),
+            categoria_id=categorias.get(produto.categoria),
+            fornecedor_id=fornecedores.get(produto.fornecedor),
+        )
+
+    if erros:
+        st.error("\n\n".join(erros))
+        return
+    avisar(f"{len(alterados)} produto(s) atualizado(s).")
+    st.rerun()
+
+
+def _excluir_produto(opcoes, escolhido):
+    banco.deletar_produto(int(opcoes[escolhido]))
+    avisar(f"{escolhido} excluído.", "🗑️")
+    st.rerun()
+
+
 def produtos():
     st.title("📦 Produtos")
     estoque = auto.tabela_estoque()
@@ -136,32 +213,23 @@ def produtos():
         )
 
         if st.form_submit_button("Cadastrar", type="primary"):
-            nome = nome.strip()
-            if not nome:
-                st.error("Digite o nome do produto.")
-            elif banco.produto_existe(nome):
-                st.error(f'Já existe um produto chamado "{nome}".')
-            else:
-                banco.cadastrar_produto(
-                    nome,
-                    preco,
-                    quantidade,
-                    minimo,
-                    categoria_id=categorias.get(categoria),
-                    fornecedor_id=fornecedores.get(fornecedor),
-                )
-                avisar(f"{nome} cadastrado.")
-                st.rerun()
+            _cadastrar_produto(
+                nome,
+                preco,
+                quantidade,
+                minimo,
+                categoria,
+                fornecedor,
+                categorias,
+                fornecedores,
+            )
 
     c1, c2 = st.columns([2, 1])
     busca = c1.text_input("🔎 Buscar produto", placeholder="Digite parte do nome...")
     filtro_categoria = c2.multiselect(
         "Categorias", list(categorias), placeholder="Todas"
     )
-    if busca:
-        estoque = estoque[estoque["nome"].str.contains(busca, case=False, regex=False)]
-    if filtro_categoria:
-        estoque = estoque[estoque["categoria"].isin(filtro_categoria)]
+    estoque = _filtrar_produtos(estoque, busca, filtro_categoria)
 
     st.caption(
         "Edite nome, categoria, fornecedor, preço e estoque mínimo direto na tabela e clique em "
@@ -220,27 +288,7 @@ def produtos():
         disabled=alterados.empty,
         type="primary",
     ):
-        erros = []
-        for produto in alterados.itertuples():
-            nome = str(produto.nome).strip()
-            if not nome or banco.produto_existe(nome, ignorar_id=produto.id):
-                erros.append(
-                    f"ID {produto.id}: nome vazio ou já usado por outro produto"
-                )
-                continue
-            banco.editar_produto(
-                produto.id,
-                nome=nome,
-                preco=float(produto.preco),
-                estoque_minimo=int(produto.estoque_minimo),
-                categoria_id=categorias.get(produto.categoria),
-                fornecedor_id=fornecedores.get(produto.fornecedor),
-            )
-        if erros:
-            st.error("\n\n".join(erros))
-        else:
-            avisar(f"{len(alterados)} produto(s) atualizado(s).")
-            st.rerun()
+        _salvar_produtos_alterados(alterados, categorias, fornecedores)
 
     with st.expander("🗑️ Excluir produto"):
         opcoes = dict(zip(estoque["nome"], estoque["id"]))
@@ -251,9 +299,7 @@ def produtos():
             "Confirmo que quero excluir este produto e todo o histórico dele"
         )
         if st.button("Excluir", disabled=not (escolhido and confirmar)):
-            banco.deletar_produto(int(opcoes[escolhido]))
-            avisar(f"{escolhido} excluído.", "🗑️")
-            st.rerun()
+            _excluir_produto(opcoes, escolhido)
 
 
 def cadastros():

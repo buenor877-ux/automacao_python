@@ -588,17 +588,22 @@ def automacoes():
 
 # MENU LATERAL
 
-menu = st.navigation(
-    [
-        st.Page(painel, title="Painel", icon="📊", default=True),
-        st.Page(produtos, title="Produtos", icon="📦"),
-        st.Page(movimentacoes, title="Movimentações", icon="🔄"),
-        st.Page(
-            cadastros, title="Categorias e fornecedores", icon="🏷️", url_path="cadastros"
-        ),
-        st.Page(planilhas, title="Planilhas", icon="📑"),
-        st.Page(automacoes, title="Automações", icon="⚙️"),
-    ]
-)
-st.sidebar.caption(f"Banco: {banco.CAMINHO_DB}")
+paginas = [
+    st.Page(painel, title="Painel", icon="📊", default=True),
+    st.Page(produtos, title="Produtos", icon="📦"),
+    st.Page(movimentacoes, title="Movimentações", icon="🔄"),
+    st.Page(
+        cadastros, title="Categorias e fornecedores", icon="🏷️", url_path="cadastros"
+    ),
+    st.Page(planilhas, title="Planilhas", icon="📑"),
+]
+
+# Na demo, Automações fica escondida: backups, e-mail e log
+# são arquivos compartilhados entre todos os visitantes.
+if os.getenv("MODO_DEMO") != "1":
+    paginas.append(st.Page(automacoes, title="Automações", icon="⚙️"))
+
+menu = st.navigation(paginas)
+if os.getenv("MODO_DEMO") != "1":
+    st.sidebar.caption(f"Banco: {banco.CAMINHO_DB}")
 menu.run()

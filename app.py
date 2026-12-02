@@ -17,7 +17,10 @@ if os.getenv("MODO_DEMO") == "1":
     if "banco" not in st.session_state:
         nome = f"estoque_{uuid.uuid4().hex}.db"
         st.session_state.banco = os.path.join(tempfile.gettempdir(), nome)
-    banco.BANCO = st.session_state.banco
+    banco.CAMINHO_DB = st.session_state.banco
+    st.caption(
+        "🔒 Modo demonstração: os produtos que você cadastrar ficam visíveis só para você."
+    )
 
 
 banco.inicializar_banco()
